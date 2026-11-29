@@ -84,17 +84,19 @@ export default function PaperTrading({settings,onChange,onConfigure,visible,prof
   useEffect(()=>{if(data.session?.running&&data.session.executionMode!=='manual')setExecutionMode('bot');},[data.session?.startedAt]);
   // Public real-time XAG feed: the preview chart, and the display of a running live XAG session.
   const liveSession=showingSession&&data.session?.mode==='live'&&data.session.settings.market===settings.market;
+  // A paused live session no longer receives quotes, so its stored candles and price are frozen; chart it from the public feed instead.
+  const sessionChart=showingSession&&!(data.session?.mode==='live'&&!data.session.running);
   const liveMarket=useLiveMarketMinutes(visible&&(settings.market==='xag'||settings.market.startsWith('dataset:'))&&(!showingSession||!!liveSession),settings.market);
   const revision=useRef(0);
   const [bottomTab,setBottomTab]=useState<'position'|'history'|'equity'|'sessions'|'patterns'>('position');
   const [preview,setPreview]=useState<Analysis['candles']>([]),[previewError,setPreviewError]=useState('');
   useEffect(()=>{setPreview([]);setPreviewError('');},[settings.market]);
   useEffect(()=>{
-    if(!visible||showingSession)return;
+    if(!visible||sessionChart)return;
     const abort=new AbortController();
     void api<Analysis>('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},signal:abort.signal,body:JSON.stringify({timeframe:'1m',...(settings.market==='xag'?{}:{market:settings.market})})}).then(value=>{setPreview(value.candles);setPreviewError('');}).catch(e=>{if(!abort.signal.aborted)setPreviewError(String(e));});
     return ()=>abort.abort();
-  },[visible,showingSession,marketDataRevision,settings.market]);
+  },[visible,sessionChart,marketDataRevision,settings.market]);
   useEffect(()=>{
     let active=true,pending=false;
     async function poll(){
@@ -131,6 +133,7 @@ export default function PaperTrading({settings,onChange,onConfigure,visible,prof
     finally{revision.current++;setBusy(false);}
   }
   const s=showingSession?data.session:null;
+  const cs=sessionChart?s:null;
   const activeMarket=s?.settings.market??settings.market;
   const datasetSync=useDatasetSync(activeMarket,visible);
   const activeDataset=datasets.find(item=>item.id===activeMarket);
@@ -152,7 +155,7 @@ export default function PaperTrading({settings,onChange,onConfigure,visible,prof
   const chartStops=(s?.chartStops??[]).filter(row=>s?.mode!=='replay'||row.time+duration<=displayClock);
   useEffect(()=>{if(s)setChartTimeframe(s.settings.entry_timeframe);},[s?.startedAt]);
   const config=s?.running?s.settings:settings;
-  const price=s?(s.mode==='replay'?(animated?.close??chartCandles.at(-1)?.close??null):(tick&&sessionForming!==s.formingCandle?tick.close:(s.displayPrice??s.latestPrice))):liveMarket.minutes.at(-1)?.close??preview.at(-1)?.close??null;
+  const price=cs?(cs.mode==='replay'?(animated?.close??chartCandles.at(-1)?.close??null):(tick&&sessionForming!==cs.formingCandle?tick.close:(cs.displayPrice??cs.latestPrice))):liveMarket.minutes.at(-1)?.close??preview.at(-1)?.close??null;
 
   const replay=s?.mode==='replay'?accountAt(s.trades,s.openPosition,s.settings.capital,displayClock,duration,price,chartStops):null;
   const p=replay?.open??(replay?null:s?.openPosition??null);
@@ -165,8 +168,8 @@ export default function PaperTrading({settings,onChange,onConfigure,visible,prof
   const leverage=(s?.settings??settings).max_leverage,unrealized=equity-balance,margin=p?p.entry_price*p.quantity/Math.max(1,leverage):0;
   const status=s?.halted?(balance>0?'Risk limit reached':'Balance depleted'):s?.completed?'Replay complete':s?.running?'Running':s?'Paused':'Ready to start';
   const chartDuration=TIMEFRAMES[chartTimeframe];
-  const alternate=!!s&&chartTimeframe!==s.settings.entry_timeframe;
-  const chartView=useChartTimeframe(s?chartTimeframe:settings.entry_timeframe,s?.startedAt??0,s?(s.mode==='replay'?displayClock:s.quoteTime??s.virtualTime??0):liveMarket.checkedAt??Date.now()/1000,visible,s?.animationMinutes??previewMinutes,(s?.settings??settings).bb_reversal,s?.mode==='replay',activeMarket);
+  const alternate=!!s&&(!cs||chartTimeframe!==s.settings.entry_timeframe);
+  const chartView=useChartTimeframe(s?chartTimeframe:settings.entry_timeframe,s?.startedAt??0,cs?(cs.mode==='replay'?displayClock:cs.quoteTime??cs.virtualTime??0):liveMarket.checkedAt??Date.now()/1000,visible,cs?.animationMinutes??previewMinutes,(s?.settings??settings).bb_reversal,s?.mode==='replay',activeMarket);
   const view=chartView.view;
   const viewForming=view.forming;
   const visibleCandles=alternate||!s?(view?[...view.candles.filter(c=>(s?.mode!=='replay'||c.time+chartDuration<=displayClock)&&(!viewForming||c.time<viewForming.time)),...(viewForming?[viewForming]:[])]:[]):s?chartCandles:preview;
@@ -199,10 +202,10 @@ export default function PaperTrading({settings,onChange,onConfigure,visible,prof
       actions={<TradingWorkspaceTools mode="paper" open={controlsOpen} onToggle={()=>togglePanel('order')} panelId="paper-execution-sidebar"/>}
     />
       <section className="terminal-panel price-panel">{!hasChart&&<div className="chart-actions tv-toolbar compact-chart-toolbar chart-loading-toolbar"><div className="chart-toolbar-heading">{chartHeader}</div><div className="chart-toolbar-end">{panelToggles}</div></div>}<BotChartBadge state={s?.strategyState} running={!!s?.running&&s.executionMode!=='manual'}/>
-        {hasChart?<PaperPriceChart key={`${activeMarket}-${s?.startedAt??0}`} market={activeMarket} symbol={paperSymbol} toolbarEnd={panelToggles} header={chartHeader} focus={focus} atrLength={(s?.settings??settings).bb_reversal.atr_length} adxLength={(s?.settings??settings).bb_reversal.adx_length} indicatorClock={s?(s.mode==='replay'?displayClock:s.quoteTime??s.virtualTime??0):Date.now()/1000} timeframe={s?chartTimeframe:settings.entry_timeframe} sessionId={s?.startedAt??0} candles={visibleCandles} indicators={visibleIndicators} stops={alternate?[]:chartStops} trades={visibleTrades} position={visiblePosition??null} showSma={settings.strategy!=='none'&&(s?.settings??settings).bb_reversal.use_sma_trend_adjustment!==false}/>:<div className="chart-empty"><span className="empty-chart-icon">⌁</span><h3>{chartView.error||previewError?'Chart unavailable':'Preparing your chart'}</h3><p>{previewError||'Loading downloaded market candles…'}</p></div>}
+        {hasChart?<PaperPriceChart key={`${activeMarket}-${s?.startedAt??0}`} market={activeMarket} symbol={paperSymbol} toolbarEnd={panelToggles} header={chartHeader} focus={focus} atrLength={(s?.settings??settings).bb_reversal.atr_length} adxLength={(s?.settings??settings).bb_reversal.adx_length} indicatorClock={cs?(cs.mode==='replay'?displayClock:cs.quoteTime??cs.virtualTime??0):Date.now()/1000} timeframe={s?chartTimeframe:settings.entry_timeframe} sessionId={s?.startedAt??0} candles={visibleCandles} indicators={visibleIndicators} stops={alternate?[]:chartStops} trades={visibleTrades} position={visiblePosition??null} showSma={settings.strategy!=='none'&&(s?.settings??settings).bb_reversal.use_sma_trend_adjustment!==false}/>:<div className="chart-empty"><span className="empty-chart-icon">⌁</span><h3>{chartView.error||previewError?'Chart unavailable':'Preparing your chart'}</h3><p>{previewError||'Loading downloaded market candles…'}</p></div>}
         {alternate&&chartView.error&&hasChart&&<p className="chart-history-status error" role="alert">{chartView.error}</p>}
         <div className="chart-legend"><span><b style={{color:FILL_COLORS.buy}}>↑</b> Buy / close short</span><span><b style={{color:FILL_COLORS.sell}}>↓</b> Sell / close long</span><span><i className="legend-line" style={{borderColor:STOP_COLORS.initial}}/> Stop loss</span><span><i className="legend-line" style={{borderColor:STOP_COLORS.trailing}}/> Trailing stop / TRAIL activation</span></div>
-        {!s&&(liveMarket.error||liveMarket.stale)&&<p className="chart-history-status" role="status">{liveMarket.error||'Waiting for fresh public market candles. Existing history remains visible.'}</p>}
+        {!cs&&(liveMarket.error||liveMarket.stale)&&<p className="chart-history-status" role="status">{liveMarket.error||'Waiting for fresh public market candles. Existing history remains visible.'}</p>}
       </section>
       {panels.book&&<PublicOrderBook key={activeMarket} active={visible} market={activeMarket} symbol={paperSymbol} base={paperBase} unavailable={s?.mode==='replay'||activeMarket==='stable'?'The order book is available for live exchange markets, not historical replay.':undefined}/>}
       <TerminalSplitter/>
