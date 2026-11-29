@@ -298,6 +298,24 @@ class ExchangeConnectionTests(unittest.TestCase):
         self.exchange.fetch_ohlcv.assert_called_once_with(symbol, '5m', since=None, limit=2)
         self.assertEqual(result, {'candles': candles, 'hasMore': True})
 
+    def test_backward_page_continues_when_exchange_caps_rows(self) -> None:
+        from server.app import exchange_candles
+        symbol = 'XAG/USDT:USDT'
+        self.exchange.markets = {symbol: {'symbol': symbol, 'swap': True, 'linear': True}}
+        self.exchange.timeframes = {'1m': '1m', '5m': '5m'}
+        step, before = 300_000, 1_700_000_100
+        # Like OKX, return at most 300 rows from `since`, fewer than the 500 requested.
+        def fetch(symbol, timeframe, since=None, limit=None):
+            return [[t, 1, 2, 1, 2, 10] for t in range(since, min(since + 300 * step, before * 1000 + 3 * step), step)]
+        self.exchange.fetch_ohlcv.side_effect = fetch
+        with patch('server.market.dataset_sync.public_exchange', return_value=self.exchange):
+            result = exchange_candles('okx', '5m', before=before, public_symbol=symbol, request=None)
+        times = [row[0] for row in result['candles']]
+        self.assertEqual(len(times), 500)
+        self.assertTrue(all(b - a == step for a, b in zip(times, times[1:])))
+        self.assertLess(times[-1], before * 1000)
+        self.assertGreaterEqual(times[-1] + step, before * 1000)
+
 
 class LiveOrderSafetyTests(unittest.TestCase):
     def setUp(self) -> None:

@@ -507,6 +507,20 @@ def exchange_candles(venue: Literal['okx','htx','mexc','binance','hyperliquid'],
                                            params={'until': before * 1000 - 1})
         else:
             candles = exchange.fetch_ohlcv(market['symbol'], source, since=since, limit=limit)
+            if before is not None:
+                # Exchanges cap rows per request (OKX: 300) below `limit`, so a page
+                # starting at `since` can stop short of `before`; continue forward
+                # or the newest part of every older page would be missing.
+                step = durations[source] * 1000
+                for _ in range(8):
+                    if not candles or candles[-1][0] + step >= before * 1000:
+                        break
+                    more = [row for row in exchange.fetch_ohlcv(
+                        market['symbol'], source, since=candles[-1][0] + step, limit=limit)
+                        if row[0] > candles[-1][0]]
+                    if not more:
+                        break
+                    candles += more
         if before is not None:
             candles = [candle for candle in candles if candle[0] < before * 1000]
         # Exchanges apply different per-request caps (often 100-300 rows), so a
