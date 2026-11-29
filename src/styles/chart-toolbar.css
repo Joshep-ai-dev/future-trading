@@ -453,3 +453,72 @@
 .tv-menu-popover {
   z-index: 60;
 }
+
+/* Live forecast control */
+.chart-forecast > summary.is-active {
+  color: #ff9800 !important;
+}
+
+.chart-forecast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff9800;
+  animation: chart-forecast-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes chart-forecast-pulse {
+  from { opacity: .25; }
+  to { opacity: 1; }
+}
+
+.chart-forecast-popover {
+  width: 290px;
+  gap: 2px;
+}
+
+.chart-forecast-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.chart-forecast-field select {
+  min-width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.chart-forecast-status {
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chart-forecast-status p {
+  margin: 0 0 3px;
+}
+
+.chart-forecast-status b {
+  color: #ff9800;
+  font-weight: 600;
+}
+
+.chart-forecast-status small {
+  display: block;
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 11px;
+}

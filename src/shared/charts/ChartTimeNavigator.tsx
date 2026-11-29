@@ -65,14 +65,6 @@ export default function ChartTimeNavigator({timeZone,getLatest,onSelect,onCancel
     onSelect({time:target,label,key:Date.now()});setActive(true);
   }
   function cancel(){onCancel();setActive(false);setMessage('');}
-  function changeDayFilter(selected:string){
-    setWeekday(selected);
-    setMessage('');
-    if(selected==='all')return;
-    const matchingDates=calendarDates.filter(({day})=>matchesDay(selected,day));
-    const match=matchingDates.findLast(entry=>entry.date<=date)??matchingDates[0];
-    if(match)show(match.date);
-  }
   return <>
     {!open&&<button ref={trigger} type="button" className="tv-icon chart-date-trigger" title="Browse dates" aria-label="Browse dates" aria-expanded={false} onClick={()=>setOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2" fill="none" stroke="currentColor"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m2 0h2m-6 3h2" fill="none" stroke="currentColor"/></svg></button>}
     {open&&<div ref={popover} id={fieldsId} className="chart-date-inline chart-date-header-fields" role="group" aria-label="Browse dates">

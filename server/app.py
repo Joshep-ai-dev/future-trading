@@ -19,6 +19,7 @@ from server.market.data import load_bars, load_chart_bars, TIMEFRAMES
 from server.market.live_quote import silver_quote
 from server.market.online_analysis import router as online_analysis_router
 from server.forecast_research import ForecastRequest, run_forecast_test
+from server.forecast_live import LiveForecaster
 from server.forecast_forward import ForwardForecastRequest, issue_forward_forecast, observed_outcome
 from server.forecast_models import TrainForecastRequest, train_saved_model, list_models, load_model, delete_model
 from server.strategies.strategy import BacktestRequest
@@ -39,6 +40,7 @@ from server.news.service import news_service
 from server.storage.auth_store import SESSION_DAYS, auth_store
 
 workspaces = WorkspaceRegistry(user_data_store)
+live_forecaster = LiveForecaster(lambda: load_chart_bars('1m', 'xag'), workspaces.minute_feed)
 
 
 def bind_forecast_owner(parameters, request: Request):
@@ -1042,6 +1044,15 @@ def forecast_quote():
         return silver_quote()
     except (OSError, ValueError, KeyError, IndexError) as error:
         raise HTTPException(status_code=503, detail='Live silver price is unavailable; retrying will not change saved forecasts.') from error
+
+
+@app.get('/api/forecast/live')
+def live_chart_forecast(horizon_minutes: int = Query(120, ge=15, le=480), train_days: int = Query(3, ge=1, le=7)):
+    """Display-only future price path for the XAG chart, re-predicted from the latest completed candle."""
+    try:
+        return live_forecaster.forecast(horizon_minutes, train_days)
+    except (ValueError, OSError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.get('/api/forecast/models/{model_id}/live')

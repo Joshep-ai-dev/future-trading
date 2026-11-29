@@ -53,6 +53,7 @@ import type { Analysis } from "../types/types";
 import type { PaperTrade, Position } from "../../features/trading/PaperTrading";
 import PatternRangeAnalyzer from "./PatternRangeAnalyzer";
 import ChartTimeNavigator from "./ChartTimeNavigator";
+import ForecastControl, { forecastLines, horizonLabel, useLiveForecast, type LiveForecast } from "./LiveForecast";
 
 type Point = {
   time: number;
@@ -89,6 +90,8 @@ type Props = Data & {
   market?: string;
   /** Scroll to this moment (e.g. an economic release); ``key`` changes on every request. */
   focus?: ChartFocus | null;
+  /** Offer the live XAG forecast overlay (display only). */
+  forecast?: boolean;
 };
 export type ChartFocus = { time: number; label: string; key: number };
 
@@ -122,6 +125,13 @@ export default function PaperPriceChart(props: Props) {
     [historyError, setHistoryError] = useState("");
   const following = useRef(true),
     lastTime = useRef<number | undefined>(undefined);
+  const forecastState = useLiveForecast(!!props.forecast);
+  const forecastRef = useRef<LiveForecast | null>(null);
+  forecastRef.current = forecastState.forecast;
+  const forecastHorizon = useRef(horizonLabel(forecastState.settings.horizonMinutes));
+  forecastHorizon.current = horizonLabel(forecastState.settings.horizonMinutes);
+  const redrawForecast = useRef<() => void>(() => {});
+  const futureBars = useRef(0);
   const [follow, setFollow] = useState(true),
     [legend, setLegend] = useState<LegendData | null>(null);
   function holdView() {
@@ -138,9 +148,10 @@ export default function PaperPriceChart(props: Props) {
     if (index === null) return;
     const range = chart.timeScale().getVisibleLogicalRange(),
       span = range ? range.to - range.from : 155;
+    const right = index + 6 + futureBars.current;
     chart
       .timeScale()
-      .setVisibleLogicalRange({ from: index + 6 - span, to: index + 6 });
+      .setVisibleLogicalRange({ from: right - span, to: right });
   }
   useEffect(() => {
     if (!container.current) return;
@@ -188,6 +199,28 @@ export default function PaperPriceChart(props: Props) {
       title: "Open entry",
       priceLineVisible: false,
     });
+    const forecastStyle = { color: TV.orange, priceLineVisible: false, crosshairMarkerVisible: false, lastValueVisible: false };
+    const forecastUpper = chart.addSeries(LineSeries, { ...forecastStyle, color: `${TV.orange}88`, lineWidth: 1, lineStyle: LineStyle.Dotted });
+    const forecastLower = chart.addSeries(LineSeries, { ...forecastStyle, color: `${TV.orange}88`, lineWidth: 1, lineStyle: LineStyle.Dotted });
+    const forecastMid = chart.addSeries(LineSeries, { ...forecastStyle, lineWidth: 2, lineStyle: LineStyle.Dashed, lastValueVisible: true, crosshairMarkerVisible: true });
+    let forecastKey = "";
+    function drawForecast() {
+      const duration = TIMEFRAMES[props.timeframe as keyof typeof TIMEFRAMES];
+      // Only beside the live edge: a history window has no "now" to project from.
+      const lines = liveView ? null : forecastLines(forecastRef.current, cached.at(-1), duration);
+      const key = lines ? JSON.stringify([lines.mid.at(-1), lines.mid[0], lines.mid.length, forecastRef.current?.issuedAt]) : "";
+      if (key === forecastKey) return;
+      forecastKey = key;
+      const viewport = captureViewport(chart, lastTime.current);
+      const toSeries = (line: { time: number; value: number }[]) => line.map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
+      forecastMid.applyOptions({ title: lines ? `Forecast ${forecastHorizon.current}` : "" });
+      forecastMid.setData(lines ? toSeries(lines.mid) : []);
+      forecastLower.setData(lines ? toSeries(lines.lower) : []);
+      forecastUpper.setData(lines ? toSeries(lines.upper) : []);
+      futureBars.current = lines?.futureBars ?? 0;
+      restoreViewport(chart, viewport, lastTime.current, following.current);
+    }
+    redrawForecast.current = drawForecast;
     let paneFrame = 0,
       paneResize: ResizeObserver | null = null;
     setPaneHeaders([]);
@@ -677,6 +710,7 @@ export default function PaperPriceChart(props: Props) {
       } else restoreViewport(chart, viewport, stamp, following.current);
       previousTime = stamp;
       previous = data;
+      drawForecast();
     };
     chart.subscribeCrosshairMove((event) => {
       const c =
@@ -740,6 +774,8 @@ export default function PaperPriceChart(props: Props) {
       restoreLive.current = () => {};
       focusOn.current = async () => {};
       update.current = () => {};
+      redrawForecast.current = () => {};
+      futureBars.current = 0;
       chartRef.current = null;
       patternCandles.current = [];
       chart.remove();
@@ -761,6 +797,9 @@ export default function PaperPriceChart(props: Props) {
     update.current(props);
   }, [props]);
   useEffect(() => {
+    redrawForecast.current();
+  }, [forecastState.forecast, forecastState.settings.horizonMinutes]);
+  useEffect(() => {
     if (props.focus) void focusOn.current(props.focus);
   }, [props.focus?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -776,7 +815,7 @@ export default function PaperPriceChart(props: Props) {
         header={props.header}
         endActions={props.toolbarEnd}
         patternActions={props.toolbarActions}
-        actions={<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/>}
+        actions={<>{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
         onAnalyzePattern={() => { holdView(); setPatternSelecting(value => !value); }}
         patternSelecting={patternSelecting}
         chartRef={chartRef}
