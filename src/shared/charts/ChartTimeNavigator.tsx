@@ -16,6 +16,11 @@ function parts(epoch:number,timeZone:ChartTimeZone){
   const get=(key:Intl.DateTimeFormatPartTypes)=>values.find(value=>value.type===key)?.value??'';
   return {date:`${get('year')}-${get('month')}-${get('day')}`,time:`${get('hour')}:${get('minute')}`};
 }
+
+function matchesDay(filter:string,day:number){
+  return filter==='all'||(filter==='weekends'?(day===0||day===6):String(day)===filter);
+}
+
 export default function ChartTimeNavigator({timeZone,getLatest,onSelect,onCancel,busy}:{timeZone:ChartTimeZone;getLatest:()=>number;onSelect:(selection:{time:number;label:string;key:number})=>void;onCancel:()=>void;busy:boolean}){
   const [open,setOpen]=useState(false);
   const fieldsId=useId();
@@ -37,11 +42,12 @@ export default function ChartTimeNavigator({timeZone,getLatest,onSelect,onCancel
   const first=new Date(`${end}T12:00:00Z`);
   first.setUTCFullYear(first.getUTCFullYear()-1);
   const start=first.toISOString().slice(0,10);
-  const dates:string[]=[];
+  const calendarDates:{date:string;day:number}[]=[];
   for(let day=first.getTime();day<=Date.parse(`${end}T12:00:00Z`);day+=86400000){
     const value=new Date(day);
-    if(weekday==='all'||String(value.getUTCDay())===weekday)dates.push(value.toISOString().slice(0,10));
+    calendarDates.push({date:value.toISOString().slice(0,10),day:value.getUTCDay()});
   }
+  const dates=calendarDates.filter(({day})=>matchesDay(weekday,day)).map(entry=>entry.date);
   const previous=dates.filter(value=>value<date).at(-1),next=dates.find(value=>value>date);
   function show(value:string,selectedTime=time){
     setDate(value);setTime(selectedTime);setMessage('');
@@ -59,6 +65,14 @@ export default function ChartTimeNavigator({timeZone,getLatest,onSelect,onCancel
     onSelect({time:target,label,key:Date.now()});setActive(true);
   }
   function cancel(){onCancel();setActive(false);setMessage('');}
+  function changeDayFilter(selected:string){
+    setWeekday(selected);
+    setMessage('');
+    if(selected==='all')return;
+    const matchingDates=calendarDates.filter(({day})=>matchesDay(selected,day));
+    const match=matchingDates.findLast(entry=>entry.date<=date)??matchingDates[0];
+    if(match)show(match.date);
+  }
   return <>
     {!open&&<button ref={trigger} type="button" className="tv-icon chart-date-trigger" title="Browse dates" aria-label="Browse dates" aria-expanded={false} onClick={()=>setOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2" fill="none" stroke="currentColor"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m2 0h2m-6 3h2" fill="none" stroke="currentColor"/></svg></button>}
     {open&&<div ref={popover} id={fieldsId} className="chart-date-inline chart-date-header-fields" role="group" aria-label="Browse dates">
