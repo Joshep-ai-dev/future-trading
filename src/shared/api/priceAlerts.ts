@@ -9,7 +9,7 @@ export type AlertCondition='crossing'|'crossing_up'|'crossing_down'|'greater_tha
 export type PriceAlert={id:number;instId:string;condition:AlertCondition;price:number;trigger:'once'|'every';message:string;
   status:'active'|'paused'|'triggered'|'expired';expiresAt:number|null;createdAt:number;triggeredAt:number|null;triggerCount:number;notify?:AlertNotify};
 export type AlertEvent={id:number;alertId:number;instId:string;condition:AlertCondition;level:number;price:number;message:string;time:number};
-export type AlertInput={inst_id:string;condition:AlertCondition;price:number;trigger:'once'|'every';message:string;expires_at:number|null;notify:AlertNotify};
+export type AlertInput={inst_id:string;condition:AlertCondition;price:number;trigger:'once'|'every';message:string;expires_at:number|null;notify?:AlertNotify};
 
 export const CONDITION_LABELS:Record<AlertCondition,string>={crossing:'Crossing',crossing_up:'Crossing Up',crossing_down:'Crossing Down',greater_than:'Greater Than',less_than:'Less Than'};
 export const alertSymbol=(instId:string)=>instId.replace(/-SWAP$/,'').replace('-','/');
@@ -61,26 +61,48 @@ export function notificationPermission():NotificationPermission|'unsupported'{
   try{return 'Notification' in window?Notification.permission:'unsupported';}catch{return 'unsupported';}
 }
 
+let alertAudio:AudioContext|null=null;
+function alertAudioContext(){
+  if(alertAudio)return alertAudio;
+  const Constructor=window.AudioContext??(window as unknown as {webkitAudioContext?:typeof window.AudioContext}).webkitAudioContext;
+  if(!Constructor)return null;
+  alertAudio=new Constructor();
+  return alertAudio;
+}
+function unlockAlertAudio(){
+  try{const context=alertAudioContext();if(context?.state==='suspended')void context.resume();}catch{/* Audio can be blocked by browser settings. */}
+}
+if(typeof document!=='undefined'){
+  document.addEventListener('pointerdown',unlockAlertAudio,{capture:true,passive:true});
+  document.addEventListener('keydown',unlockAlertAudio,{capture:true});
+}
+
 /** Short synthesized alert sounds (no audio files). */
-export function playAlertSound(sound:AlertSound){
+export function playAlertSound(sound:AlertSound,repeats=1){
   if(sound==='none')return;
   try{
-    const AudioContext=window.AudioContext??(window as unknown as {webkitAudioContext?:typeof window.AudioContext}).webkitAudioContext;
-    if(!AudioContext)return;
-    const context=new AudioContext();
-    const tone=(frequency:number,start:number,length:number,type:OscillatorType='sine',volume=0.2)=>{
-      const oscillator=context.createOscillator(),gain=context.createGain();
-      const at=context.currentTime+start;
-      oscillator.type=type;oscillator.frequency.value=frequency;
-      gain.gain.setValueAtTime(0.0001,at);
-      gain.gain.exponentialRampToValueAtTime(volume,at+0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001,at+length);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(at);oscillator.stop(at+length+0.05);
+    const context=alertAudioContext();
+    if(!context)return;
+    const play=()=>{
+      if(context.state!=='running')return;
+      const burst=(offset:number)=>{
+      const tone=(frequency:number,start:number,length:number,type:OscillatorType='sine',volume=0.2)=>{
+        const oscillator=context.createOscillator(),gain=context.createGain();
+        const at=context.currentTime+offset+start;
+        oscillator.type=type;oscillator.frequency.value=frequency;
+        gain.gain.setValueAtTime(0.0001,at);
+        gain.gain.exponentialRampToValueAtTime(volume,at+0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001,at+length);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(at);oscillator.stop(at+length+0.05);
+      };
+      if(sound==='chime'){tone(880,0,0.35);tone(1320,0.18,0.45);}
+      else if(sound==='bell'){tone(1046,0,1.4,'sine',0.22);tone(2092,0,0.8,'sine',0.06);tone(3138,0,0.4,'sine',0.03);}
+      else for(let i=0;i<6;i++)tone(i%2?740:988,i*0.16,0.12,'square',0.08);
+      };
+      for(let i=0;i<Math.max(1,Math.min(5,Math.floor(repeats)));i++)burst(i*3000);
     };
-    if(sound==='chime'){tone(880,0,0.35);tone(1320,0.18,0.45);}
-    else if(sound==='bell'){tone(1046,0,1.4,'sine',0.22);tone(2092,0,0.8,'sine',0.06);tone(3138,0,0.4,'sine',0.03);}
-    else for(let i=0;i<6;i++)tone(i%2?740:988,i*0.16,0.12,'square',0.08);
-    setTimeout(()=>void context.close(),2000);
+    if(context.state==='running')play();
+    else void context.resume().then(play).catch(()=>{});
   }catch{/* Audio can be blocked until the page has been clicked. */}
 }

@@ -27,7 +27,7 @@ export default function AlertNotifier(){
         const current=currentAlerts();
         const settings=(event:AlertEvent):AlertNotify=>current.find(alert=>alert.id===event.alertId)?.notify??DEFAULT_NOTIFY;
         const sound=fresh.map(settings).map(item=>item.sound).find(item=>item!=='none');
-        if(sound)playAlertSound(sound);
+        if(sound)playAlertSound(sound,5);
         fresh.filter(event=>settings(event).desktop).forEach(desktop);
         const shown=fresh.filter(event=>settings(event).popup);
         if(shown.length)setPopups(previous=>[...previous,...shown].slice(-5));

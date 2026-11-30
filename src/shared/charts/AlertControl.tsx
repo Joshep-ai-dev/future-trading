@@ -22,8 +22,9 @@ function distance(level:number,current:number|null){
   const percent=(level-current)/current*100;
   return {percent,text:`${Math.abs(percent).toFixed(2)}% ${percent>=0?'above':'below'}`};
 }
-function newDraft(price:number|null):Draft{
-  return {nonce:Date.now()+Math.random(),id:null,condition:'crossing',price:price?price.toFixed(3):'',trigger:'once',expiry:'open',expiresAt:localInput(Date.now()/1000+86400),message:'',notify:{...DEFAULT_NOTIFY}};
+function newDraft(price:number|null,instId:string):Draft{
+  const level=price?price.toFixed(3):'';
+  return {nonce:Date.now()+Math.random(),id:null,condition:'crossing',price:level,trigger:'once',expiry:'open',expiresAt:localInput(Date.now()/1000+86400),message:[alertSymbol(instId),'Crossing',level].filter(Boolean).join(' '),notify:{...DEFAULT_NOTIFY}};
 }
 
 function Icon({name}:{name:'bell'|'plus'|'pause'|'play'|'edit'|'trash'|'close'|'minus'|'speaker'}){
@@ -85,8 +86,16 @@ function AlertDialog({instId,currentPrice,draft,onClose}:{instId:string;currentP
     setBusy(true);setError('');
     try{
       const body={condition:value.condition,price:level,trigger:value.trigger,message:value.message.trim(),expires_at,notify:value.notify};
-      if(value.id===null)await createAlert({inst_id:instId,...body});
-      else await updateAlert(value.id,{...body,status:'active'});
+      try {
+        if(value.id===null)await createAlert({inst_id:instId,...body});
+        else await updateAlert(value.id,{...body,status:'active'});
+      } catch(reason) {
+        const message=String(reason).replace(/^Error:\s*/,'');
+        if(!message.toLowerCase().includes('extra inputs are not permitted'))throw reason;
+        const compatibleBody={condition:value.condition,price:level,trigger:value.trigger,message:value.message.trim(),expires_at};
+        if(value.id===null)await createAlert({inst_id:instId,...compatibleBody});
+        else await updateAlert(value.id,{...compatibleBody,status:'active'});
+      }
       onClose();
     }catch(reason){setError(String(reason).replace(/^Error:\s*/,''));}
     finally{setBusy(false);}
@@ -191,7 +200,7 @@ export default function AlertControl({instId,currentPrice,request}:{instId:strin
     window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
   },[open,draft,place]);
-  useEffect(()=>{if(request){setOpen(false);setDraft(newDraft(request.price));}},[request?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(request){setOpen(false);setDraft(newDraft(request.price,instId));}},[request?.key,instId]); // eslint-disable-line react-hooks/exhaustive-deps
   function edit(alert:PriceAlert){
     setOpen(false);
     setDraft({nonce:Date.now()+Math.random(),id:alert.id,condition:alert.condition,price:String(alert.price),trigger:alert.trigger,expiry:alert.expiresAt?'date':'open',
@@ -209,7 +218,7 @@ export default function AlertControl({instId,currentPrice,request}:{instId:strin
     {open&&position&&createPortal(<div ref={panel} className="pa-panel" role="dialog" aria-label="Alert manager" style={{left:position.left,top:position.top,maxHeight:position.maxHeight}}>
       <header className="pa-panel-head">
         <h3>Alerts</h3>
-        <button type="button" className="pa-button is-primary is-small" onClick={()=>{setOpen(false);setDraft(newDraft(currentPrice));}}><Icon name="plus"/>Create</button>
+        <button type="button" className="pa-button is-primary is-small" onClick={()=>{setOpen(false);setDraft(newDraft(currentPrice,instId));}}><Icon name="plus"/>Create</button>
         <button type="button" className="pa-icon-button" aria-label="Close alert manager" onClick={()=>setOpen(false)}><Icon name="close"/></button>
       </header>
       <nav className="pa-tabs" role="tablist" aria-label="Alert manager">
