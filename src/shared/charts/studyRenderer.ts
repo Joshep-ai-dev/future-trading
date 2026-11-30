@@ -11,6 +11,8 @@ import {chartVwap} from './vwap';
 import {alpha,indicatorColor} from './indicatorColors';
 import {AdxVisualizer,adxColor,adxLevels,diColors,levelColor} from './adxDisplay';
 import {PaneBand} from './PaneBand';
+import {DivergenceOverlay,type DivergenceLine} from './DivergenceOverlay';
+import {rsiDivergences} from './rsiDivergence';
 import type {IndicatorConfig,IndicatorKind} from './indicatorConfig';
 import {isPaneStudy,type ChartStudy} from './chartStudies';
 import {compactVolume,type LegendOverlay,type StudyValue} from './ChartLegend';
@@ -249,6 +251,7 @@ export class StudyRenderer{
     series.priceScale().applyOptions({scaleMargins:kind==='rsi'?{top:.04,bottom:.04}:{top:.12,bottom:.08}});
     const paneIndex=series.getPane().paneIndex();
     let di:ISeriesApi<'Line'>[]=[],adx:AdxVisualizer|null=null,band:PaneBand|null=null;
+    let paneDivergence:DivergenceOverlay|null=null,priceDivergence:DivergenceOverlay|null=null;
     if(kind==='adx'){
       if(config.showAdxLevels)for(const value of adxLevels(config))
         series.createPriceLine({price:value,color:levelColor(value,config),lineWidth:1,lineStyle:LineStyle.Dotted,axisLabelVisible:true,title:''});
@@ -267,6 +270,10 @@ export class StudyRenderer{
       band=new PaneBand(config.rsiLower,config.rsiUpper,'rgba(126,87,194,0.1)');series.attachPrimitive(band);
       for(const [value,color,style] of [[config.rsiUpper,TV.muted,LineStyle.Dashed],[50,'rgba(156,156,156,0.5)',LineStyle.Dotted],[config.rsiLower,TV.muted,LineStyle.Dashed]] as const)
         series.createPriceLine({price:value,color,title:'',lineStyle:style,lineWidth:1,axisLabelVisible:false});
+      if(config.rsiDivergence){
+        paneDivergence=new DivergenceOverlay(2);series.attachPrimitive(paneDivergence);
+        if(config.rsiDivOnPrice){priceDivergence=new DivergenceOverlay(2);this.price.attachPrimitive(priceDivergence);}
+      }
     }
     let data:ReturnType<typeof chartOscillators>=[],key='';
     const byTime=new Map<number,(typeof data)[number]>();
@@ -279,6 +286,17 @@ export class StudyRenderer{
         data=chartOscillators(completed,duration,config.atrLength,config.adxLength,config.atrSmoothing,config.rsiLength,config.diLength);
         byTime.clear();for(const point of data)byTime.set(point.time,point);
         series.setData(data.map(p=>p[kind]===null?{time:t(p.time)}:{time:t(p.time),value:p[kind]!,color:kind==='adx'?adxColor(p.adx,config):indicatorColor(kind,p[kind],config)}));
+        if(paneDivergence){
+          const found=rsiDivergences(completed,data.map(p=>p.rsi),{left:config.rsiDivLeft,right:config.rsiDivRight,
+            rangeMin:config.rsiDivRangeMin,rangeMax:config.rsiDivRangeMax,hidden:config.rsiDivHidden});
+          const lines=(onPrice:boolean):DivergenceLine[]=>found.map(item=>({
+            from:{time:item.from.time,value:onPrice?item.from.price:item.from.osc},to:{time:item.to.time,value:onPrice?item.to.price:item.to.osc},
+            color:item.kind==='bull'?config.rsiBullColor:config.rsiBearColor,below:item.kind==='bull',dashed:item.hidden,
+            label:`${item.hidden?'H ':''}${item.kind==='bull'?'Bull':'Bear'}${onPrice?' Div':''}`,
+          }));
+          paneDivergence.setLines(lines(false));
+          priceDivergence?.setLines(lines(true));
+        }
         if(kind==='adx'){
           (['pdi','mdi'] as const).forEach((field,index)=>di[index]?.setData(data.map(p=>p[field]===null?{time:t(p.time)}:{time:t(p.time),value:p[field]!})));
           adx?.setData(data);
@@ -294,9 +312,13 @@ export class StudyRenderer{
       setVisible:visible=>{
         series.applyOptions({visible});
         adx?.setVisible(visible);band?.setVisible(visible);
+        paneDivergence?.setVisible(visible);priceDivergence?.setVisible(visible);
         for(const line of di)line.applyOptions({visible:visible&&config.showDi});
       },
-      dispose:()=>{for(const line of di)this.chart.removeSeries(line);this.chart.removeSeries(series);}};
+      dispose:()=>{
+        if(priceDivergence)this.price.detachPrimitive(priceDivergence);
+        for(const line of di)this.chart.removeSeries(line);this.chart.removeSeries(series);
+      }};
   }
 }
 

@@ -87,9 +87,22 @@ export const INDICATOR_SCHEMAS:Readonly<Record<SettingsKind,IndicatorSchema>>={
   },
   rsi:{
     title:'RSI',
-    inputs:[length('rsiLength','RSI length'),closeSource,level('rsiUpper','Upper band'),level('rsiLower','Lower band')],
-    style:[color('rsiColor','RSI'),width('rsiWidth')],
-    rules:[{test:c=>c.rsiLower<c.rsiUpper,message:'Lower band must be below the upper band.',keys:['rsiLower','rsiUpper']}],
+    inputs:[
+      length('rsiLength','RSI length'),closeSource,level('rsiUpper','Upper band'),level('rsiLower','Lower band'),
+      {type:'check',key:'rsiDivergence',label:'Calculate divergence'},
+      {type:'number',key:'rsiDivLeft',label:'Pivot lookback left',min:1,max:50,step:1,integer:true},
+      {type:'number',key:'rsiDivRight',label:'Pivot lookback right',min:1,max:50,step:1,integer:true},
+      {type:'number',key:'rsiDivRangeMin',label:'Min of lookback range',min:0,max:500,step:1,integer:true},
+      {type:'number',key:'rsiDivRangeMax',label:'Max of lookback range',min:1,max:500,step:1,integer:true},
+      {type:'check',key:'rsiDivHidden',label:'Show hidden divergence'},
+      {type:'check',key:'rsiDivOnPrice',label:'Show divergence on price chart'},
+      {type:'note',text:'Bull: price lower low, RSI higher low. Bear: price higher high, RSI lower high. A pivot is confirmed after "lookback right" closed candles, so labels appear late but never repaint.'},
+    ],
+    style:[color('rsiColor','RSI'),width('rsiWidth'),color('rsiBullColor','Bullish divergence'),color('rsiBearColor','Bearish divergence')],
+    rules:[
+      {test:c=>c.rsiLower<c.rsiUpper,message:'Lower band must be below the upper band.',keys:['rsiLower','rsiUpper']},
+      {test:c=>c.rsiDivRangeMin<c.rsiDivRangeMax,message:'Min of lookback range must be below the max.',keys:['rsiDivRangeMin','rsiDivRangeMax']},
+    ],
   },
   adx:{
     title:'ADX Trend Strength',

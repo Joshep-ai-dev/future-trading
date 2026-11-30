@@ -31,6 +31,9 @@ export type IndicatorConfig={
   maType:MaType;maFast:number;maMid:number;maSlow:number;maFastColor:string;maMidColor:string;maSlowColor:string;maWidth:number;
   // RSI
   rsiLength:number;rsiUpper:number;rsiLower:number;rsiColor:string;rsiWidth:number;
+  // RSI divergence (TradingView "Calculate Divergence")
+  rsiDivergence:boolean;rsiDivLeft:number;rsiDivRight:number;rsiDivRangeMin:number;rsiDivRangeMax:number;
+  rsiDivHidden:boolean;rsiDivOnPrice:boolean;rsiBullColor:string;rsiBearColor:string;
   // ADX
   diLength:number;adxLength:number;showDi:boolean;showStatus:boolean;showAdxLevels:boolean;adxTrendLevel:number;adxStrongLevel:number;
   adxWeakColor:string;adxTrendColor:string;adxStrongColor:string;diPlusColor:string;diMinusColor:string;
@@ -58,6 +61,8 @@ export const defaultIndicators:Readonly<IndicatorConfig>={
   supertrendLength:10,supertrendMultiplier:3,stUpColor:'#4caf50',stDownColor:'#f23645',stWidth:1,
   maType:'SMA',maFast:20,maMid:50,maSlow:100,maFastColor:'#00ff00',maMidColor:'#ff0000',maSlowColor:'#ffff00',maWidth:2,
   rsiLength:14,rsiUpper:70,rsiLower:30,rsiColor:'#7e57c2',rsiWidth:1,
+  rsiDivergence:false,rsiDivLeft:5,rsiDivRight:5,rsiDivRangeMin:5,rsiDivRangeMax:60,
+  rsiDivHidden:false,rsiDivOnPrice:true,rsiBullColor:'#4caf50',rsiBearColor:'#f23645',
   diLength:14,adxLength:14,showDi:false,showStatus:true,showAdxLevels:true,adxTrendLevel:25,adxStrongLevel:50,
   adxWeakColor:'#787b86',adxTrendColor:'#ff9800',adxStrongColor:'#4caf50',diPlusColor:'#00e676',diMinusColor:'#f23645',
   adxBullBgColor:'#4caf50',adxBearBgColor:'#f23645',adxWidth:2,
