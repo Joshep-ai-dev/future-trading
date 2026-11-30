@@ -22,6 +22,7 @@ export default function AlertControl({instId,currentPrice,request}:{instId:strin
   const [expiry,setExpiry]=useState(0);
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false),[formError,setFormError]=useState('');
+  const [popoverPosition,setPopoverPosition]=useState<{top:number;left:number}|undefined>();
   function reset(value=currentPrice){setEditing(null);setCondition('crossing');setPrice(value?value.toFixed(3):'');setTrigger('once');setExpiry(0);setMessage('');setFormError('');}
   useEffect(()=>{
     if(!request||!menu.current)return;
@@ -49,11 +50,11 @@ export default function AlertControl({instId,currentPrice,request}:{instId:strin
       reset();
     });
   }
-  return <details className="tv-menu chart-alerts" ref={menu} onToggle={event=>{if((event.currentTarget as HTMLDetailsElement).open&&editing===null&&!requested.current)reset();requested.current=false;}}>
+  return <details className="tv-menu chart-alerts" ref={menu} onToggle={event=>{const details=event.currentTarget as HTMLDetailsElement;if(details.open){if(editing===null&&!requested.current)reset();const rect=details.querySelector('summary')?.getBoundingClientRect();if(rect)setPopoverPosition({top:Math.min(rect.bottom+6,Math.max(12,window.innerHeight-260)),left:Math.max(12,Math.min(rect.left,window.innerWidth-300))});}requested.current=false;}}>
     <summary className={active?'is-active':''} title="Price alerts (Alt+A on the chart adds one at the cursor)" aria-label={`Price alerts${active?`, ${active} active`:''}`}>
       <BellIcon/>{active>0&&<span className="tv-count">{active}</span>}
     </summary>
-    <div className="tv-menu-popover chart-alerts-popover" role="group" aria-label={`Price alerts for ${alertSymbol(instId)}`}>
+    <div className="tv-menu-popover chart-alerts-popover" style={popoverPosition?{top:popoverPosition.top,left:popoverPosition.left}:undefined} role="group" aria-label={`Price alerts for ${alertSymbol(instId)}`}>
       <form onSubmit={submit} className="chart-alerts-form">
         <header><b>{editing!==null?'Edit alert':'Create alert'}</b><span>{alertSymbol(instId)} · OKX</span></header>
         <div className="chart-alerts-row">

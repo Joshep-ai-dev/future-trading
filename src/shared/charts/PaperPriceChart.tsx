@@ -147,6 +147,7 @@ export default function PaperPriceChart(props: Props) {
   const crosshairPrice = useRef<number | null>(null);
   const hovering = useRef(false);
   const [alertRequest, setAlertRequest] = useState<AlertRequest | null>(null);
+  const [contextAlert, setContextAlert] = useState<{x:number;y:number;price:number}|null>(null);
   const [follow, setFollow] = useState(true),
     [legend, setLegend] = useState<LegendData | null>(null);
   function holdView() {
@@ -847,6 +848,13 @@ export default function PaperPriceChart(props: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [props.alertInstrument, props.candles]);
   useEffect(() => {
+    if (!contextAlert) return;
+    const close = (event:PointerEvent) => { if(!(event.target as Element|null)?.closest('.chart-context-menu'))setContextAlert(null); };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close); };
+  }, [contextAlert]);
+  useEffect(() => {
     redrawForecast.current();
   }, [forecastState.forecast, forecastState.settings.horizonMinutes]);
   useEffect(() => {
@@ -866,7 +874,7 @@ export default function PaperPriceChart(props: Props) {
         endActions={props.toolbarEnd}
         patternActions={props.toolbarActions}
         actions={<>{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
-        patternActions={props.alertInstrument && <AlertControl instId={props.alertInstrument} currentPrice={props.candles.at(-1)?.close ?? null} request={alertRequest} />}
+        alertAction={props.alertInstrument && <AlertControl instId={props.alertInstrument} currentPrice={props.candles.at(-1)?.close ?? null} request={alertRequest} />}
         onAnalyzePattern={() => { holdView(); setPatternSelecting(value => !value); }}
         patternSelecting={patternSelecting}
         chartRef={chartRef}
@@ -913,7 +921,8 @@ export default function PaperPriceChart(props: Props) {
             : "Pan right for newer candles or turn on Follow to return to the current chart"}
         </span>
       </div>
-      <div className='chart-resize with-tools' onPointerEnter={() => { hovering.current = true; }} onPointerLeave={() => { hovering.current = false; crosshairPrice.current = null; }}>
+      <div className='chart-resize with-tools' onContextMenu={event=>{if(!props.alertInstrument||!container.current)return;const rect=container.current.getBoundingClientRect();const y=event.clientY-rect.top;const pointed=y>=0&&y<=rect.height?crosshairPrice.current:null;const value=pointed??props.candles.at(-1)?.close;if(!value)return;event.preventDefault();setContextAlert({x:event.clientX,y:event.clientY,price:Math.round(value*1000)/1000});}} onPointerEnter={() => { hovering.current = true; }} onPointerLeave={() => { hovering.current = false; crosshairPrice.current = null; }}>
+        {contextAlert&&<div className='chart-context-menu' style={{left:Math.min(contextAlert.x,window.innerWidth-190),top:Math.min(contextAlert.y,window.innerHeight-70)}} role='menu'><button type='button' role='menuitem' onClick={()=>{setAlertRequest({price:contextAlert.price,key:Date.now()});setContextAlert(null);}}>Add price alert at {contextAlert.price.toFixed(3)}</button></div>}
         <div className='chart-loading-status' role='status'>
           {loading && (
             <div className='chart-loading-badge'>
