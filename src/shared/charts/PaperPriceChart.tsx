@@ -53,6 +53,8 @@ import type { Analysis } from "../types/types";
 import type { PaperTrade, Position } from "../../features/trading/PaperTrading";
 import PatternRangeAnalyzer from "./PatternRangeAnalyzer";
 import ChartTimeNavigator from "./ChartTimeNavigator";
+import AlertControl, { type AlertRequest } from "./AlertControl";
+import { CONDITION_LABELS, usePriceAlerts, type PriceAlert } from "../api/priceAlerts";
 import ForecastControl, { forecastLines, horizonLabel, useLiveForecast, type LiveForecast } from "./LiveForecast";
 
 type Point = {
@@ -92,6 +94,8 @@ type Props = Data & {
   focus?: ChartFocus | null;
   /** Offer the live XAG forecast overlay (display only). */
   forecast?: boolean;
+  /** OKX swap instrument for price alerts (e.g. XAG-USDT-SWAP); omit to hide alerts. */
+  alertInstrument?: string | null;
 };
 export type ChartFocus = { time: number; label: string; key: number };
 
@@ -132,6 +136,17 @@ export default function PaperPriceChart(props: Props) {
   forecastHorizon.current = horizonLabel(forecastState.settings.horizonMinutes);
   const redrawForecast = useRef<() => void>(() => {});
   const futureBars = useRef(0);
+  const { alerts } = usePriceAlerts();
+  const chartAlerts = props.alertInstrument
+    ? alerts.filter((alert) => alert.instId === props.alertInstrument && (alert.status === "active" || alert.status === "paused"))
+    : [];
+  const alertsRef = useRef<PriceAlert[]>([]);
+  alertsRef.current = chartAlerts;
+  const alertKey = JSON.stringify(chartAlerts.map((alert) => [alert.id, alert.price, alert.status, alert.condition]));
+  const redrawAlerts = useRef<() => void>(() => {});
+  const crosshairPrice = useRef<number | null>(null);
+  const hovering = useRef(false);
+  const [alertRequest, setAlertRequest] = useState<AlertRequest | null>(null);
   const [follow, setFollow] = useState(true),
     [legend, setLegend] = useState<LegendData | null>(null);
   function holdView() {
@@ -221,6 +236,22 @@ export default function PaperPriceChart(props: Props) {
       restoreViewport(chart, viewport, lastTime.current, following.current);
     }
     redrawForecast.current = drawForecast;
+    let alertLines: ReturnType<typeof price.createPriceLine>[] = [];
+    function drawAlerts() {
+      alertLines.forEach((line) => price.removePriceLine(line));
+      alertLines = alertsRef.current.map((alert) =>
+        price.createPriceLine({
+          price: alert.price,
+          color: alert.status === "active" ? TV.teal : TV.muted,
+          lineWidth: 1,
+          lineStyle: alert.status === "active" ? LineStyle.LargeDashed : LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: `Alert ${CONDITION_LABELS[alert.condition]}${alert.status === "paused" ? " (paused)" : ""}`,
+        }),
+      );
+    }
+    redrawAlerts.current = drawAlerts;
+    drawAlerts();
     let paneFrame = 0,
       paneResize: ResizeObserver | null = null;
     setPaneHeaders([]);
@@ -713,6 +744,8 @@ export default function PaperPriceChart(props: Props) {
       drawForecast();
     };
     chart.subscribeCrosshairMove((event) => {
+      const pointed = event.point ? price.coordinateToPrice(event.point.y) : null;
+      crosshairPrice.current = pointed !== null && Number.isFinite(pointed) && pointed > 0 ? pointed : null;
       const c =
         typeof event.time === "number" ? byTime.get(event.time) : undefined;
       showPaneValues(c ? c.time : null);
@@ -775,6 +808,7 @@ export default function PaperPriceChart(props: Props) {
       focusOn.current = async () => {};
       update.current = () => {};
       redrawForecast.current = () => {};
+      redrawAlerts.current = () => {};
       futureBars.current = 0;
       chartRef.current = null;
       patternCandles.current = [];
@@ -797,6 +831,22 @@ export default function PaperPriceChart(props: Props) {
     update.current(props);
   }, [props]);
   useEffect(() => {
+    redrawAlerts.current();
+  }, [alertKey]);
+  useEffect(() => {
+    if (!props.alertInstrument) return;
+    // TradingView shortcut: Alt+A adds an alert at the cursor price (or the last price).
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.code !== "KeyA" || !hovering.current) return;
+      const value = crosshairPrice.current ?? props.candles.at(-1)?.close;
+      if (!value) return;
+      event.preventDefault();
+      setAlertRequest({ price: Math.round(value * 1000) / 1000, key: Date.now() });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props.alertInstrument, props.candles]);
+  useEffect(() => {
     redrawForecast.current();
   }, [forecastState.forecast, forecastState.settings.horizonMinutes]);
   useEffect(() => {
@@ -815,7 +865,7 @@ export default function PaperPriceChart(props: Props) {
         header={props.header}
         endActions={props.toolbarEnd}
         patternActions={props.toolbarActions}
-        actions={<>{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
+        actions={<>{props.alertInstrument && <AlertControl instId={props.alertInstrument} currentPrice={props.candles.at(-1)?.close ?? null} request={alertRequest} />}{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
         onAnalyzePattern={() => { holdView(); setPatternSelecting(value => !value); }}
         patternSelecting={patternSelecting}
         chartRef={chartRef}
@@ -862,7 +912,7 @@ export default function PaperPriceChart(props: Props) {
             : "Pan right for newer candles or turn on Follow to return to the current chart"}
         </span>
       </div>
-      <div className='chart-resize with-tools'>
+      <div className='chart-resize with-tools' onPointerEnter={() => { hovering.current = true; }} onPointerLeave={() => { hovering.current = false; crosshairPrice.current = null; }}>
         <div className='chart-loading-status' role='status'>
           {loading && (
             <div className='chart-loading-badge'>

@@ -522,3 +522,265 @@
   color: var(--faint);
   font-size: 11px;
 }
+
+/* Price alerts */
+.chart-alerts > summary.is-active {
+  color: #00bcd4 !important;
+}
+
+.chart-alerts-popover {
+  width: 330px;
+  max-height: min(560px, 75vh);
+  overflow-y: auto;
+  gap: 8px;
+  padding: 10px;
+}
+
+.chart-alerts-form {
+  display: grid;
+  gap: 6px;
+}
+
+.chart-alerts-form header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.chart-alerts-form header span {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.chart-alerts-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.chart-alerts-form select,
+.chart-alerts-form input {
+  width: 100%;
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.chart-alerts-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.chart-alerts-actions button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 5px;
+  background: #00bcd4;
+  color: #04181b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chart-alerts-actions button.secondary {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chart-alerts-actions button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.chart-alerts-error {
+  margin: 0;
+  color: var(--negative, #f23645);
+  font-size: 11.5px;
+}
+
+.chart-alerts-popover section {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 6px;
+}
+
+.chart-alerts-popover h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.chart-alerts-popover h4 small {
+  margin: 0 auto 0 6px;
+  display: inline;
+}
+
+.chart-alerts-list,
+.chart-alerts-log {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-alerts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.chart-alerts-list li:hover {
+  background: #ffffff0a;
+}
+
+.chart-alerts-list li[data-status="paused"] b,
+.chart-alerts-list li[data-status="triggered"] b,
+.chart-alerts-list li[data-status="expired"] b {
+  color: var(--muted);
+}
+
+.chart-alerts-list li span {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.chart-alerts-list li span button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chart-alerts-list li span button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chart-alerts-log li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.chart-alerts-log li b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.chart-alerts-empty {
+  margin: 0;
+  padding: 4px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+/* Triggered alert popups (app-wide) */
+.alert-popups {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+
+.alert-popup {
+  display: grid;
+  grid-template-columns: 22px 1fr 22px;
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid #00bcd466;
+  border-left: 3px solid #00bcd4;
+  border-radius: 8px;
+  background: var(--surface-raised, #1e1f23);
+  box-shadow: 0 16px 40px #000b;
+  color: var(--text);
+  animation: alert-popup-in .2s ease-out;
+}
+
+.alert-popup > svg {
+  width: 22px;
+  height: 22px;
+  color: #00bcd4;
+}
+
+.alert-popup b {
+  display: block;
+  font-size: 13px;
+}
+
+.alert-popup p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+
+.alert-popup small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.alert-popup > button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.alert-popup > button:hover {
+  background: #ffffff14;
+  color: var(--text);
+}
+
+.alert-popups-clear {
+  justify-self: end;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-raised, #1e1f23);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@keyframes alert-popup-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

@@ -28,6 +28,7 @@ from server.strategies.registry import STRATEGIES, get_strategy
 from server.market.market_refresh import refresh_service
 from server.market.history_backfill import history_backfill
 from server.storage.user_data_store import user_data_store
+from server.alerts.routes import router as alerts_router, alert_service, alert_store
 from server.exchanges.live_exchange import OrderStepError, safe_exchange_error
 from server.core.workspaces import WorkspaceRegistry
 from server.storage.credential_store import credential_store
@@ -66,6 +67,8 @@ async def lifespan(app):
         try:
             user_data_store.initialize()
             workspaces.restore_running()
+            alert_store.initialize()
+            alert_service.start()
         except Exception:
             logging.getLogger(__name__).exception('User data storage is unavailable')
     refresh_service.start()
@@ -74,6 +77,7 @@ async def lifespan(app):
     try:
         yield
     finally:
+        alert_service.shutdown()
         news_service.shutdown()
         orderflow_service.shutdown()
         await workspaces.shutdown()
@@ -87,6 +91,7 @@ async def lifespan(app):
 
 app = FastAPI(title='Silver Price Research', lifespan=lifespan)
 app.include_router(news_router)
+app.include_router(alerts_router)
 app.include_router(online_analysis_router)
 app.include_router(lab_router)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
