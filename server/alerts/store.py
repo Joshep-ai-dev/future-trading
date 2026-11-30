@@ -1,6 +1,7 @@
 """Per-user price alerts and their trigger log (MySQL in the app, in memory in tests)."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Callable
@@ -19,6 +20,7 @@ TABLES = (
         created_at BIGINT NOT NULL,
         triggered_at BIGINT NULL,
         trigger_count INT NOT NULL DEFAULT 0,
+        notify VARCHAR(160) NOT NULL DEFAULT '',
         INDEX idx_alert_user (user_id),
         INDEX idx_alert_status (status),
         CONSTRAINT fk_alert_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -37,14 +39,24 @@ TABLES = (
         CONSTRAINT fk_alert_event_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB''',
 )
-FIELDS = ('inst_id', 'cond', 'level', 'trigger_mode', 'message', 'status', 'expires_at')
+FIELDS = ('inst_id', 'cond', 'level', 'trigger_mode', 'message', 'status', 'expires_at', 'notify')
+DEFAULT_NOTIFY = dict(popup=True, sound='chime', desktop=True)
+
+
+def notify_settings(value) -> dict:
+    """How the browser announces a trigger (popup, sound name or 'none', desktop notification)."""
+    try:
+        stored = json.loads(value) if isinstance(value, str) and value else (value or {})
+    except ValueError:
+        stored = {}
+    return {**DEFAULT_NOTIFY, **{k: v for k, v in stored.items() if k in DEFAULT_NOTIFY}}
 
 
 def _alert(row: dict) -> dict:
     return dict(id=int(row['id']), userId=int(row['user_id']), instId=row['inst_id'], condition=row['cond'],
                 price=float(row['level']), trigger=row['trigger_mode'], message=row['message'], status=row['status'],
                 expiresAt=row['expires_at'], createdAt=int(row['created_at']), triggeredAt=row['triggered_at'],
-                triggerCount=int(row['trigger_count']))
+                triggerCount=int(row['trigger_count']), notify=notify_settings(row.get('notify')))
 
 
 def _event(row: dict) -> dict:
@@ -69,6 +81,9 @@ class MySQLAlertStore:
             if not self.ready:
                 for statement in TABLES:
                     self._run(statement)
+                # Tables created before notification settings existed.
+                if not self._run("SHOW COLUMNS FROM price_alerts LIKE 'notify'", fetch='all'):
+                    self._run("ALTER TABLE price_alerts ADD COLUMN notify VARCHAR(160) NOT NULL DEFAULT ''")
                 self.ready = True
 
     def list(self, user_id: int) -> list[dict]:
@@ -83,8 +98,8 @@ class MySQLAlertStore:
         return _alert(row) if row else None
 
     def create(self, user_id: int, values: dict) -> dict:
-        alert_id = self._run('INSERT INTO price_alerts (user_id,inst_id,cond,level,trigger_mode,message,status,expires_at,created_at) '
-                             'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+        alert_id = self._run('INSERT INTO price_alerts (user_id,inst_id,cond,level,trigger_mode,message,status,expires_at,notify,created_at) '
+                             'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
                              (user_id, *(values[key] for key in FIELDS), int(time.time())))
         return self.get(user_id, alert_id)
 
@@ -143,7 +158,7 @@ class MemoryAlertStore:
     def create(self, user_id: int, values: dict) -> dict:
         with self.lock:
             alert_id = max(self.alerts, default=0)+1
-            self.alerts[alert_id] = _alert(dict(id=alert_id, user_id=user_id, **{('level' if k == 'level' else k): v for k, v in values.items()},
+            self.alerts[alert_id] = _alert(dict(id=alert_id, user_id=user_id, **{'notify': '', **values},
                                                 created_at=int(time.time()), triggered_at=None, trigger_count=0))
         return dict(self.alerts[alert_id])
 
@@ -152,8 +167,8 @@ class MemoryAlertStore:
         if not alert or alert['userId'] != user_id:
             return None
         names = dict(inst_id='instId', cond='condition', level='price', trigger_mode='trigger', message='message',
-                     status='status', expires_at='expiresAt')
-        alert.update({names[key]: value for key, value in values.items() if key in names})
+                     status='status', expires_at='expiresAt', notify='notify')
+        alert.update({names[key]: (notify_settings(value) if key == 'notify' else value) for key, value in values.items() if key in names})
         return dict(alert)
 
     def delete(self, user_id: int, alert_id: int) -> None:

@@ -849,7 +849,7 @@ export default function PaperPriceChart(props: Props) {
   }, [props.alertInstrument, props.candles]);
   useEffect(() => {
     if (!contextAlert) return;
-    const close = (event:PointerEvent) => { if(!(event.target as Element|null)?.closest('.chart-context-menu'))setContextAlert(null); };
+    const close = (event:Event) => { if(!(event.target as Element|null)?.closest?.('.chart-context-menu'))setContextAlert(null); };
     window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', close);
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close); };

@@ -124,6 +124,16 @@ class AlertRouteTests(unittest.TestCase):
         routes.delete_alert(alert['id'], self.request(1))
         self.assertEqual(routes.list_alerts(self.request(1))['alerts'], [])
 
+    def test_notification_settings_default_and_update(self) -> None:
+        routes = self.routes
+        alert = routes.create_alert(routes.AlertRequest(inst_id='XAG-USDT-SWAP', price=45), self.request(1))
+        self.assertEqual(alert['notify'], dict(popup=True, sound='chime', desktop=True))
+        quiet = routes.Notify(popup=False, sound='none', desktop=False)
+        updated = routes.update_alert(alert['id'], routes.AlertUpdate(notify=quiet), self.request(1))
+        self.assertEqual(updated['notify'], dict(popup=False, sound='none', desktop=False))
+        with self.assertRaises(Exception):
+            routes.Notify(sound='siren')
+
     def test_rejects_past_expiry_and_bad_instruments(self) -> None:
         from fastapi import HTTPException
         from pydantic import ValidationError
