@@ -865,7 +865,8 @@ export default function PaperPriceChart(props: Props) {
         header={props.header}
         endActions={props.toolbarEnd}
         patternActions={props.toolbarActions}
-        actions={<>{props.alertInstrument && <AlertControl instId={props.alertInstrument} currentPrice={props.candles.at(-1)?.close ?? null} request={alertRequest} />}{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
+        actions={<>{props.forecast && <ForecastControl state={forecastState} />}<ChartTimeNavigator timeZone={timeZone} getLatest={()=>props.candles.at(-1)?.time??Date.now()/1000} onSelect={selection=>void focusOn.current(selection)} onCancel={()=>{clearFocus.current();latest();}} busy={loading}/></>}
+        patternActions={props.alertInstrument && <AlertControl instId={props.alertInstrument} currentPrice={props.candles.at(-1)?.close ?? null} request={alertRequest} />}
         onAnalyzePattern={() => { holdView(); setPatternSelecting(value => !value); }}
         patternSelecting={patternSelecting}
         chartRef={chartRef}
